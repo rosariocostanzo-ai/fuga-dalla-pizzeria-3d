@@ -1,0 +1,2042 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fuga dalla Pizzeria 3D (ThingLink Ready)</title>
+    <!-- Caricamento Three.js r128 da CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #050508;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            color: #f8fafc;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+
+        /* Vignetta cinematografica */
+        #vignette {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(circle, transparent 48%, rgba(0, 0, 0, 0.78) 100%);
+            z-index: 2;
+        }
+
+        /* Flash rosso di pericolo / jumpscare */
+        #danger-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: rgba(180, 0, 0, 0);
+            transition: background 0.12s ease;
+            z-index: 3;
+        }
+
+        /* Overlay statico VHS per il jumpscare */
+        #static-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 15;
+            opacity: 0;
+            mix-blend-mode: screen;
+        }
+
+        /* Overlay UI (Start, Vittoria, Sconfitta) - trasparenti per vedere subito la scena 3D */
+        .overlay-screen {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, rgba(16, 8, 12, 0.42) 0%, rgba(5, 5, 8, 0.72) 100%);
+            backdrop-filter: blur(2.5px);
+            z-index: 20;
+            padding: 24px;
+            text-align: center;
+        }
+        .overlay-screen::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: repeating-linear-gradient(
+                to bottom,
+                rgba(255, 255, 255, 0.03) 0px,
+                rgba(255, 255, 255, 0.03) 1px,
+                transparent 2px,
+                transparent 4px
+            );
+            z-index: -1;
+        }
+        .fnaf-clock-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 16px;
+            margin-bottom: 12px;
+            border-radius: 999px;
+            background: rgba(15, 15, 22, 0.85);
+            border: 1px solid rgba(250, 204, 21, 0.45);
+            color: #fde047;
+            font-size: 0.82rem;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            box-shadow: 0 0 16px rgba(0, 0, 0, 0.75);
+        }
+        .fnaf-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ef4444;
+            box-shadow: 0 0 8px #ef4444;
+            animation: blinkDot 1.1s infinite;
+        }
+        @keyframes blinkDot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.25; }
+        }
+        .hidden {
+            display: none !important;
+        }
+        .title-main {
+            font-size: clamp(2rem, 5.2vw, 3.8rem);
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            margin: 0 0 12px 0;
+            color: #ff2a2a;
+            text-shadow: 0 0 24px rgba(255, 42, 42, 0.8), 0 4px 14px #000;
+        }
+        .title-win {
+            color: #22c55e;
+            text-shadow: 0 0 28px rgba(34, 197, 94, 0.85), 0 4px 14px #000;
+            text-transform: none;
+        }
+        .subtitle {
+            max-width: 560px;
+            font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+            line-height: 1.5;
+            color: #e2e8f0;
+            margin-bottom: 28px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+        }
+        .btn-primary {
+            padding: 15px 42px;
+            font-size: 1.15rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #fff;
+            background: linear-gradient(135deg, #dc2626, #7f1d1d);
+            border: 1px solid rgba(255, 130, 130, 0.55);
+            border-radius: 999px;
+            cursor: pointer;
+            box-shadow: 0 0 22px rgba(220, 38, 38, 0.55), 0 6px 20px rgba(0, 0, 0, 0.65);
+            transition: transform 0.15s ease, box-shadow 0.2s ease;
+        }
+        .btn-primary:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 32px rgba(239, 68, 68, 0.85);
+        }
+        .code-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 22px;
+        }
+        .code-label {
+            font-size: 0.85rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #cbd5e1;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+        }
+        #access-code-input {
+            width: min(260px, 80vw);
+            padding: 11px 16px;
+            font-size: 1.05rem;
+            font-weight: 800;
+            letter-spacing: 0.16em;
+            text-align: center;
+            text-transform: uppercase;
+            color: #f8fafc;
+            background: rgba(12, 12, 18, 0.86);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            border-radius: 12px;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        #access-code-input:focus {
+            border-color: #ef4444;
+            box-shadow: 0 0 14px rgba(239, 68, 68, 0.55);
+        }
+        #code-error {
+            min-height: 18px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #f87171;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+        }
+        .btn-win {
+            background: linear-gradient(135deg, #16a34a, #14532d);
+            border-color: rgba(134, 239, 172, 0.55);
+            box-shadow: 0 0 22px rgba(34, 197, 94, 0.5);
+        }
+        .btn-win:hover {
+            box-shadow: 0 0 32px rgba(34, 197, 94, 0.85);
+        }
+
+        /* Mirino centrale discreto */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 6px;
+            height: 6px;
+            margin: -3px 0 0 -3px;
+            background: rgba(255, 255, 255, 0.55);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        /* HUD di stato in alto */
+        #hud-top {
+            position: absolute;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            background: rgba(10, 10, 14, 0.68);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 7px 18px;
+            border-radius: 999px;
+            font-size: 0.88rem;
+            letter-spacing: 0.03em;
+            color: #f1f5f9;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        /* Controlli direzionali su schermo per touch / ThingLink */
+        #touch-controls {
+            position: absolute;
+            bottom: 18px;
+            left: 18px;
+            z-index: 12;
+            display: grid;
+            grid-template-columns: repeat(3, 52px);
+            grid-template-rows: repeat(2, 52px);
+            gap: 6px;
+            opacity: 0.85;
+        }
+        .ctrl-btn {
+            background: rgba(15, 15, 22, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 12px;
+            color: #fff;
+            font-size: 0.8rem;
+            font-weight: 700;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            transition: background 0.1s, transform 0.1s;
+        }
+        .ctrl-btn span {
+            font-size: 0.6rem;
+            opacity: 0.85;
+            margin-top: 1px;
+        }
+        .ctrl-btn:active, .ctrl-btn.active {
+            background: rgba(220, 38, 38, 0.82);
+            transform: scale(0.94);
+        }
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+
+        /* Pulsanti Fullscreen e Pointer Lock in basso a destra */
+        #right-controls {
+            position: absolute;
+            bottom: 18px;
+            right: 18px;
+            z-index: 12;
+            display: flex;
+            gap: 8px;
+        }
+        .util-btn {
+            padding: 10px 15px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: #f8fafc;
+            background: rgba(15, 15, 22, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 12px;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            transition: background 0.15s ease;
+        }
+        .util-btn:hover {
+            background: rgba(45, 45, 62, 0.92);
+        }
+
+        @media (max-width: 600px) {
+            #touch-controls {
+                grid-template-columns: repeat(3, 46px);
+                grid-template-rows: repeat(2, 46px);
+                bottom: 14px;
+                left: 14px;
+            }
+            #right-controls {
+                bottom: 14px;
+                right: 14px;
+            }
+            #btn-pointerlock {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- Effetti visivi -->
+        <div id="vignette"></div>
+        <div id="danger-overlay"></div>
+        <canvas id="static-canvas"></canvas>
+        <div id="crosshair" class="hidden"></div>
+
+        <!-- Messaggio HUD -->
+        <div id="hud-top" class="hidden">Esci dallo sgabuzzino e raggiungi la porta verde USCITA</div>
+
+        <!-- Controlli direzionali su schermo per touch / ThingLink -->
+        <div id="touch-controls" class="hidden">
+            <button id="btn-up" class="ctrl-btn" aria-label="Su">▲<span>Su</span></button>
+            <button id="btn-left" class="ctrl-btn" aria-label="Sinistra">◀<span>Sin</span></button>
+            <button id="btn-down" class="ctrl-btn" aria-label="Giù">▼<span>Giù</span></button>
+            <button id="btn-right" class="ctrl-btn" aria-label="Destra">▶<span>Des</span></button>
+        </div>
+
+        <!-- Pulsanti utility in basso a destra -->
+        <div id="right-controls">
+            <button id="btn-pointerlock" class="util-btn hidden" title="Blocca il cursore del mouse">Blocca Mouse</button>
+            <button id="btn-fullscreen" class="util-btn" title="Attiva o disattiva schermo intero">⛶ Fullscreen</button>
+        </div>
+
+        <!-- Schermata Iniziale -->
+        <div id="screen-start" class="overlay-screen">
+            <div class="fnaf-clock-badge"><span class="fnaf-dot"></span>12:00 AM &bull; PARTS &amp; SERVICE</div>
+            <h1 class="title-main">Fuga dalla Pizzeria</h1>
+            <p class="subtitle">
+                Sei intrappolato nello sgabuzzino <strong>Parts &amp; Service</strong>. Attraversa le stanze di <strong>FNAF 1</strong> (<em>Dining Area, Show Stage, West Hall e East Hall</em>).<br>
+                Muoviti con <strong>WASD / Frecce</strong> (o i tasti su schermo) e <strong>trascina mouse o dito</strong> per guardarti intorno a 360°.<br>
+                Raggiungi la porta verde <strong>USCITA</strong> prima che <strong>Freddy, Bonnie e Chica</strong> ti prendano!
+            </p>
+            <div class="code-box">
+                <label for="access-code-input" class="code-label">Codice di sblocco porta (Parts &amp; Service)</label>
+                <input id="access-code-input" type="text" maxlength="12" placeholder="CODICE" autocomplete="off" />
+                <div id="code-error"></div>
+            </div>
+            <button id="btn-start" class="btn-primary">INIZIA LA FUGA</button>
+        </div>
+
+        <!-- Schermata di Vittoria -->
+        <div id="screen-win" class="overlay-screen hidden">
+            <h1 class="title-main title-win">BRAVO! SEI SCAPPATO!</h1>
+            <p class="subtitle">Sei riuscito a sfuggire agli animatronici e uscire dalla pizzeria!</p>
+            <button id="btn-replay-win" class="btn-primary btn-win">Rigioca</button>
+        </div>
+
+        <!-- Schermata di Sconfitta (Jumpscare) -->
+        <div id="screen-lose" class="overlay-screen hidden">
+            <h1 class="title-main">GAME OVER</h1>
+            <p id="lose-subtitle" class="subtitle">Un animatronico ti ha catturato nell'ombra!</p>
+            <button id="btn-replay-lose" class="btn-primary">RIPROVA</button>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // VARIABILI GLOBALI E STATO DEL GIOCO
+        // ============================================================
+        let scene, camera, renderer;
+        let gameState = 'menu'; // 'menu', 'playing', 'jumpscare', 'won', 'lost'
+        let clock = new THREE.Clock();
+        let audioCtx = null;
+
+        // Parametri giocatore (prima persona)
+        const PLAYER_EYE_HEIGHT = 1.65;
+        const PLAYER_RADIUS = 0.42;
+        const PLAYER_SPEED = 4.6;
+        let yaw = 0;
+        let pitch = 0;
+
+        // Variabili Jumpscare
+        let jumpscareBot = null;
+        let jumpscareTimer = 0;
+        const JUMPSCARE_DURATION = 1.35;
+        let jumpscareBasePos = new THREE.Vector3();
+
+        // Input
+        const keys = { forward: false, backward: false, left: false, right: false };
+        let isDragging = false;
+        let prevPointerX = 0;
+        let prevPointerY = 0;
+
+        // Elementi dinamici
+        let closetDoorPivot = null;
+        let closetDoorAngle = 0;
+        let emergencyLights = [];
+        let animatronics = [];
+        let colliders = [];
+        const REQUIRED_CODE = '6XN1S1425';
+        const EXIT_ZONE = { x: 0, z: -38.4, radius: 2.0 };
+
+        // Riferimenti UI
+        const container = document.getElementById('game-container');
+        const screenStart = document.getElementById('screen-start');
+        const accessCodeInput = document.getElementById('access-code-input');
+        const codeError = document.getElementById('code-error');
+        const screenWin = document.getElementById('screen-win');
+        const screenLose = document.getElementById('screen-lose');
+        const loseSubtitle = document.getElementById('lose-subtitle');
+        const dangerOverlay = document.getElementById('danger-overlay');
+        const staticCanvas = document.getElementById('static-canvas');
+        const staticCtx = staticCanvas.getContext('2d');
+        const crosshair = document.getElementById('crosshair');
+        const hudTop = document.getElementById('hud-top');
+        const touchControls = document.getElementById('touch-controls');
+        const btnPointerLock = document.getElementById('btn-pointerlock');
+
+        // ============================================================
+        // AUDIO HORROR SINTETIZZATO (Web Audio API)
+        // ============================================================
+        function unlockAudio() {
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContextClass) audioCtx = new AudioContextClass();
+                }
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(function () {});
+                }
+            } catch (e) {}
+        }
+
+        function playJumpscareSound() {
+            try {
+                unlockAudio();
+                if (!audioCtx) return;
+                const now = audioCtx.currentTime;
+                const dur = JUMPSCARE_DURATION;
+
+                const master = audioCtx.createGain();
+                master.gain.setValueAtTime(0.001, now);
+                master.gain.linearRampToValueAtTime(0.8, now + 0.03);
+                master.gain.exponentialRampToValueAtTime(0.01, now + dur);
+                master.connect(audioCtx.destination);
+
+                // Urlo metallico dissonante multi-oscillatore
+                const freqs = [220, 330, 690, 1180];
+                freqs.forEach(function (freq, i) {
+                    const osc = audioCtx.createOscillator();
+                    osc.type = i % 2 === 0 ? 'sawtooth' : 'square';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.exponentialRampToValueAtTime(freq * (i % 2 === 0 ? 2.3 : 0.46), now + dur * 0.85);
+                    const g = audioCtx.createGain();
+                    g.gain.setValueAtTime(0.24 / (i + 1), now);
+                    osc.connect(g);
+                    g.connect(master);
+                    osc.start(now);
+                    osc.stop(now + dur);
+                });
+
+                // Rumore bianco distorto tipo statico/ruggito
+                const bufSize = Math.floor(audioCtx.sampleRate * dur);
+                const buffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+                }
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1450, now);
+                filter.Q.setValueAtTime(1.2, now);
+                const noiseGain = audioCtx.createGain();
+                noiseGain.gain.setValueAtTime(0.55, now);
+                noise.connect(filter);
+                filter.connect(noiseGain);
+                noiseGain.connect(master);
+                noise.start(now);
+
+                // Sub-bass iniziale
+                const sub = audioCtx.createOscillator();
+                sub.type = 'sine';
+                sub.frequency.setValueAtTime(120, now);
+                sub.frequency.exponentialRampToValueAtTime(32, now + 0.55);
+                const subGain = audioCtx.createGain();
+                subGain.gain.setValueAtTime(0.85, now);
+                subGain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+                sub.connect(subGain);
+                subGain.connect(master);
+                sub.start(now);
+                sub.stop(now + 0.62);
+            } catch (e) {}
+        }
+
+        function drawVHSStatic() {
+            const w = staticCanvas.width = 256;
+            const h = staticCanvas.height = 144;
+            const img = staticCtx.createImageData(w, h);
+            const buf = img.data;
+            const redFlash = Math.random() > 0.6;
+            for (let i = 0; i < buf.length; i += 4) {
+                const v = Math.random() * 255;
+                buf[i] = redFlash ? 255 : v;
+                buf[i + 1] = redFlash ? v * 0.22 : v;
+                buf[i + 2] = redFlash ? v * 0.22 : v;
+                buf[i + 3] = 205;
+            }
+            staticCtx.putImageData(img, 0, 0);
+        }
+
+        // ============================================================
+        // TEXTURE PROCEDURALI (Canvas -> Three.js)
+        // ============================================================
+        function createFurTexture(baseHex, wearHex) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 512, 512);
+            // Effetto peluche/feltro morbido e vellutato
+            for (let i = 0; i < 6500; i++) {
+                ctx.fillStyle = Math.random() > 0.45 ? wearHex : 'rgba(255,255,255,0.06)';
+                ctx.beginPath();
+                ctx.arc(Math.random() * 512, Math.random() * 512, 1.8 + Math.random() * 3.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            for (let i = 0; i < 24; i++) {
+                ctx.fillStyle = 'rgba(255,255,255,0.04)';
+                ctx.beginPath();
+                ctx.arc(Math.random() * 512, Math.random() * 512, 22 + Math.random() * 38, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createMetalTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#2d3038';
+            ctx.fillRect(0, 0, 256, 256);
+            for (let i = 0; i < 120; i++) {
+                ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.45)';
+                ctx.lineWidth = 1;
+                const y = Math.random() * 256;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(256, y + (Math.random() - 0.5) * 12);
+                ctx.stroke();
+            }
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createRulesPosterTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 360;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#f4f1e4';
+            ctx.fillRect(0, 0, 256, 360);
+            ctx.strokeStyle = '#991b1b';
+            ctx.lineWidth = 8;
+            ctx.strokeRect(10, 10, 236, 340);
+
+            ctx.fillStyle = '#991b1b';
+            ctx.font = '900 22px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('RULES FOR SAFETY', 128, 46);
+
+            ctx.fillStyle = '#1f2937';
+            ctx.font = 'bold 14px sans-serif';
+            const rules = [
+                "1. Don't run.",
+                "2. Don't yell.",
+                "3. Don't scream.",
+                "4. Don't hit.",
+                "5. Leave 'em be.",
+                "6. Keep hands off."
+            ];
+            rules.forEach(function (line, idx) {
+                ctx.fillText(line, 128, 96 + idx * 38);
+            });
+
+            ctx.fillStyle = '#dc2626';
+            ctx.font = 'bold 15px sans-serif';
+            ctx.fillText('HAVE FUN!', 128, 330);
+            return new THREE.CanvasTexture(c);
+        }
+
+        // Pavimento a scacchi bianco e nero consumato in stile FNAF 1
+        function createCheckerTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            const tiles = 8;
+            const size = 512 / tiles;
+
+            for (let y = 0; y < tiles; y++) {
+                for (let x = 0; x < tiles; x++) {
+                    ctx.fillStyle = (x + y) % 2 === 0 ? '#d8d4c8' : '#18181c';
+                    ctx.fillRect(x * size, y * size, size, size);
+                }
+            }
+
+            // Lievi graffi e usura sul pavimento
+            for (let i = 0; i < 600; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.05)';
+                ctx.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 5, 2 + Math.random() * 5);
+            }
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(12, 24);
+            return tex;
+        }
+
+        // Pareti in mattoni/pannelli della pizzeria
+        function createBrickWallTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#2d2624';
+            ctx.fillRect(0, 0, 512, 512);
+
+            const rows = 16;
+            const cols = 8;
+            const bh = 512 / rows;
+            const bw = 512 / cols;
+
+            for (let r = 0; r < rows; r++) {
+                const offset = (r % 2) * (bw * 0.5);
+                for (let col = -1; col <= cols; col++) {
+                    const shade = 42 + ((r * 7 + col * 13) % 16);
+                    ctx.fillStyle = 'rgb(' + (shade + 12) + ', ' + shade + ', ' + (shade - 2) + ')';
+                    ctx.fillRect(col * bw + offset + 2, r * bh + 2, bw - 4, bh - 4);
+                }
+            }
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(8, 2);
+            return tex;
+        }
+
+        // Poster "CELEBRATE!" sulle pareti
+        function createCelebratePosterTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 360;
+            const ctx = c.getContext('2d');
+
+            const grad = ctx.createLinearGradient(0, 0, 0, 360);
+            grad.addColorStop(0, '#1e1b4b');
+            grad.addColorStop(0.5, '#312e81');
+            grad.addColorStop(1, '#111827');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 256, 360);
+
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(10, 10, 236, 340);
+
+            ctx.fillStyle = '#fef08a';
+            ctx.font = '900 32px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('CELEBRATE!', 128, 62);
+
+            // Faccina stilizzata festosa al centro
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath();
+            ctx.arc(128, 185, 62, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(105, 170, 11, 0, Math.PI * 2);
+            ctx.arc(151, 170, 11, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(105, 170, 5, 0, Math.PI * 2);
+            ctx.arc(151, 170, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#18181b';
+            ctx.beginPath();
+            ctx.arc(128, 192, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(128, 206, 26, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+
+            ctx.fillStyle = '#fde047';
+            ctx.font = '800 18px sans-serif';
+            ctx.fillText('PIZZA TIME!', 128, 312);
+
+            return new THREE.CanvasTexture(c);
+        }
+
+        // Cartelli delle stanze (DINING AREA, SHOW STAGE, WEST HALL, EAST HALL)
+        function createRoomLabelTexture(labelText) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 128;
+            const ctx = c.getContext('2d');
+
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, 512, 128);
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(8, 8, 496, 112);
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '900 42px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(labelText, 256, 66);
+
+            return new THREE.CanvasTexture(c);
+        }
+
+        // Cartello verde "USCITA" sopra la porta finale
+        function createExitSignTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 192;
+            const ctx = c.getContext('2d');
+
+            ctx.fillStyle = '#065f46';
+            ctx.fillRect(0, 0, 512, 192);
+            ctx.strokeStyle = '#6ee7b7';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(10, 10, 492, 172);
+
+            ctx.fillStyle = '#ecfdf5';
+            ctx.font = '900 76px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('USCITA', 256, 98);
+
+            return new THREE.CanvasTexture(c);
+        }
+
+        // Bavaglino "LET'S EAT!!!" di Chica
+        function createBibTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(8, 8, 240, 240);
+
+            ctx.fillStyle = '#dc2626';
+            ctx.font = '900 38px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText("LET'S", 128, 92);
+            ctx.fillText("EAT!!!", 128, 148);
+
+            // Stelline decorative
+            ctx.fillStyle = '#f59e0b';
+            ctx.font = 'bold 26px sans-serif';
+            ctx.fillText('★  ★  ★', 128, 202);
+
+            return new THREE.CanvasTexture(c);
+        }
+
+        // Iride dettagliata con pupilla e riflesso lucido per gli animatronici
+        function createIrisTexture(irisHex, scleraHex) {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+
+            ctx.fillStyle = scleraHex || '#fafaf6';
+            ctx.fillRect(0, 0, 256, 256);
+
+            // Iride centrale
+            ctx.fillStyle = irisHex;
+            ctx.beginPath();
+            ctx.arc(128, 128, 72, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            ctx.lineWidth = 6;
+            ctx.stroke();
+
+            // Pupilla nera
+            ctx.fillStyle = '#09090b';
+            ctx.beginPath();
+            ctx.arc(128, 128, 30, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Doppio riflesso lucido
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(106, 104, 13, 0, Math.PI * 2);
+            ctx.arc(146, 142, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            return new THREE.CanvasTexture(c);
+        }
+
+        // ============================================================
+        // SCENA 3D E AMBIENTE
+        // ============================================================
+        function initScene() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b0a10);
+            scene.fog = new THREE.FogExp2(0x0c0b12, 0.042);
+
+            camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 60);
+            camera.rotation.order = 'YXZ';
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // Illuminazione equilibrata (scena ben visibile subito dietro la schermata iniziale)
+            const ambient = new THREE.AmbientLight(0x4b4f68, 1.15);
+            scene.add(ambient);
+
+            const hemi = new THREE.HemisphereLight(0x6b7280, 0x1f1918, 0.55);
+            scene.add(hemi);
+
+            // Torcia in prima persona sulla telecamera
+            const flashlight = new THREE.SpotLight(0xfff4e0, 2.5, 22, Math.PI / 3.8, 0.5, 1.1);
+            flashlight.position.set(0, 0, 0);
+            flashlight.target.position.set(0, 0, -1);
+            camera.add(flashlight);
+            camera.add(flashlight.target);
+            scene.add(camera);
+
+            // Materiali ambientali (pavimento a scacchi, soffitto, pareti, porta)
+            const floorMat = new THREE.MeshStandardMaterial({
+                map: createCheckerTexture(),
+                roughness: 0.52,
+                metalness: 0.12
+            });
+            const ceilingMat = new THREE.MeshStandardMaterial({
+                color: 0x16161d,
+                roughness: 0.88,
+                metalness: 0.1
+            });
+            const wallMat = new THREE.MeshStandardMaterial({
+                map: createBrickWallTexture(),
+                roughness: 0.78,
+                metalness: 0.08
+            });
+            const doorMat = new THREE.MeshStandardMaterial({
+                color: 0x3b2618,
+                roughness: 0.72,
+                metalness: 0.15
+            });
+
+            function addWall(x, y, z, w, h, d, mat, hasCollider) {
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+                if (hasCollider !== false) {
+                    colliders.push({
+                        minX: x - w / 2,
+                        maxX: x + w / 2,
+                        minZ: z - d / 2,
+                        maxZ: z + d / 2
+                    });
+                }
+                return mesh;
+            }
+
+            // Pavimento e soffitto estesi per tutte le stanze FNAF 1
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 48), floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.set(0, 0, -17);
+            scene.add(floor);
+
+            const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(24, 48), ceilingMat);
+            ceiling.rotation.x = Math.PI / 2;
+            ceiling.position.set(0, 4, -17);
+            scene.add(ceiling);
+
+            // Sgabuzzino (Parts & Service)
+            addWall(0, 2, 3.2, 4.6, 4, 0.3, wallMat);
+            addWall(-2.2, 2, 0.6, 0.3, 4, 5.2, wallMat);
+            addWall(2.2, 2, 0.6, 0.3, 4, 5.2, wallMat);
+            addWall(-1.6, 2, -2.0, 1.4, 4, 0.3, wallMat);
+            addWall(1.6, 2, -2.0, 1.4, 4, 0.3, wallMat);
+            addWall(0, 3.4, -2.0, 1.8, 1.2, 0.3, wallMat, false);
+
+            // Scaffale metallico nello sgabuzzino
+            const shelfMat = new THREE.MeshStandardMaterial({ color: 0x454a54, metalness: 0.6, roughness: 0.45 });
+            addWall(-1.65, 1.2, 1.2, 0.7, 2.4, 1.8, shelfMat);
+
+            // Dettagli realistici di Parts & Service: testa di endoscheletro di riserva e tastierino di sicurezza
+            const partsMetalMat = new THREE.MeshStandardMaterial({
+                map: createMetalTexture(),
+                color: 0x6b7280,
+                metalness: 0.88,
+                roughness: 0.28
+            });
+            const spareHead = new THREE.Group();
+            spareHead.position.set(-1.55, 1.55, 1.45);
+            spareHead.rotation.y = 0.55;
+            const endoSkull = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 16), partsMetalMat);
+            endoSkull.scale.set(0.95, 1.05, 1.05);
+            const endoJaw = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.26), partsMetalMat);
+            endoJaw.position.set(0, -0.17, 0.04);
+            const endoEyeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+            const endoEyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), endoEyeMat);
+            endoEyeL.position.set(-0.085, 0.04, 0.21);
+            const endoEyeR = endoEyeL.clone();
+            endoEyeR.position.x = 0.085;
+            spareHead.add(endoSkull, endoJaw, endoEyeL, endoEyeR);
+            scene.add(spareHead);
+
+            // Pannello / tastierino illuminato accanto alla porta dello sgabuzzino
+            const keypadGroup = new THREE.Group();
+            keypadGroup.position.set(1.18, 1.42, -1.82);
+            const keypadBox = new THREE.Mesh(
+                new THREE.BoxGeometry(0.28, 0.38, 0.08),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.35 })
+            );
+            const keypadScreen = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.18, 0.1),
+                new THREE.MeshBasicMaterial({ color: 0x22c55e })
+            );
+            keypadScreen.position.set(0, 0.09, 0.045);
+            keypadGroup.add(keypadBox, keypadScreen);
+            scene.add(keypadGroup);
+
+            // Porta dello sgabuzzino con perno
+            closetDoorPivot = new THREE.Group();
+            closetDoorPivot.position.set(-0.9, 0, -2.0);
+            const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.8, 0.14), doorMat);
+            doorMesh.position.set(0.9, 1.4, 0);
+            closetDoorPivot.add(doorMesh);
+            const handle = new THREE.Mesh(
+                new THREE.SphereGeometry(0.08, 12, 12),
+                new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.25 })
+            );
+            handle.position.set(1.55, 1.3, 0.12);
+            closetDoorPivot.add(handle);
+            scene.add(closetDoorPivot);
+
+            // ============================================================
+            // STANZE DI FNAF 1: DINING AREA, SHOW STAGE, WEST & EAST HALL
+            // ============================================================
+            // Perimetro esterno della pizzeria (z da -2.0 fino a -39.5)
+            addWall(-9.5, 2, -20.75, 0.3, 4, 37.8, wallMat);
+            addWall(9.5, 2, -20.75, 0.3, 4, 37.8, wallMat);
+            addWall(0, 2, -39.5, 19.3, 4, 0.3, wallMat);
+
+            // Pareti divisorie tra Dining Area (z > -16) e Show Stage / Corridoi (z < -16)
+            addWall(-6.2, 2, -16.0, 6.2, 4, 0.3, wallMat);
+            addWall(6.2, 2, -16.0, 6.2, 4, 0.3, wallMat);
+            addWall(0, 3.4, -16.0, 6.2, 1.2, 0.3, wallMat, false);
+
+            // Corridoi West Hall (sinistra) e East Hall (destra) verso l'uscita finale
+            addWall(-4.2, 2, -27.75, 0.3, 4, 23.2, wallMat);
+            addWall(4.2, 2, -27.75, 0.3, 4, 23.2, wallMat);
+
+            // Show Stage (palco centrale in alto a z = -22) con tendaggi scuri
+            const stageMat = new THREE.MeshStandardMaterial({ color: 0x2a1816, roughness: 0.82 });
+            addWall(0, 0.35, -21.5, 5.4, 0.7, 3.2, stageMat);
+            const curtainMat = new THREE.MeshStandardMaterial({ color: 0x3b1219, roughness: 0.9 });
+            const curtainL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.6, 0.2), curtainMat);
+            curtainL.position.set(-2.2, 2.1, -20.1);
+            const curtainR = curtainL.clone();
+            curtainR.position.x = 2.2;
+            scene.add(curtainL, curtainR);
+
+            // Tende viola e palloncini festosi sul Show Stage (stile vero FNAF 1)
+            const purpleCurtainMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.88 });
+            const pCurtainL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.2, 0.16), purpleCurtainMat);
+            pCurtainL.position.set(-2.65, 2.2, -19.85);
+            const pCurtainR = pCurtainL.clone();
+            pCurtainR.position.x = 2.65;
+            scene.add(pCurtainL, pCurtainR);
+
+            const balloonColors = [0xef4444, 0x3b82f6, 0xfacc15, 0xec4899, 0x22c55e];
+            const stringMat = new THREE.MeshBasicMaterial({ color: 0xd1d5db });
+            for (let b = -3; b <= 3; b++) {
+                const bx = b * 0.72;
+                const by = 3.22 + (Math.abs(b) % 2) * 0.14;
+                const bz = -19.75;
+                const balloon = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.16, 14, 12),
+                    new THREE.MeshStandardMaterial({
+                        color: balloonColors[Math.abs(b) % balloonColors.length],
+                        roughness: 0.25,
+                        metalness: 0.1
+                    })
+                );
+                balloon.scale.set(0.92, 1.18, 0.92);
+                balloon.position.set(bx, by, bz);
+
+                const str = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.45, 6), stringMat);
+                str.position.set(bx, by - 0.38, bz);
+                scene.add(balloon, str);
+            }
+
+            // Tavoli della Dining Area
+            const tableMat = new THREE.MeshStandardMaterial({ color: 0x3f2a1d, roughness: 0.85 });
+            const clothMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.9 });
+            const chairMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.75 });
+            const plateMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.35 });
+
+            const tableCoords = [
+                { x: -5.5, z: -6.5 },
+                { x: 5.5, z: -6.5 },
+                { x: -5.5, z: -11.8 },
+                { x: 5.5, z: -11.8 }
+            ];
+            tableCoords.forEach(function (tc) {
+                addWall(tc.x, 0.45, tc.z, 2.0, 0.9, 1.3, tableMat);
+                const cloth = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.05, 1.34), clothMat);
+                cloth.position.set(tc.x, 0.92, tc.z);
+                scene.add(cloth);
+
+                // Piatti sul tavolo
+                [-0.45, 0.45].forEach(function (px) {
+                    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.02, 14), plateMat);
+                    plate.position.set(tc.x + px, 0.955, tc.z);
+                    scene.add(plate);
+                });
+
+                // Cappellino da festa colorato sul tavolo
+                const partyHat = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.11, 0.24, 12),
+                    new THREE.MeshStandardMaterial({
+                        color: tc.x < 0 ? 0x38bdf8 : 0xfacc15,
+                        roughness: 0.5
+                    })
+                );
+                partyHat.position.set(tc.x, 1.06, tc.z + 0.12);
+                scene.add(partyHat);
+
+                // Sedie intorno a ciascun tavolo
+                [-0.95, 0.95].forEach(function (sz) {
+                    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.08, 0.52), chairMat);
+                    seat.position.set(tc.x, 0.48, tc.z + sz);
+                    const back = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.07), chairMat);
+                    back.position.set(tc.x, 0.76, tc.z + sz + (sz > 0 ? 0.22 : -0.22));
+                    scene.add(seat, back);
+                });
+            });
+
+            // Travi sul soffitto, battiscopa e poster celebrativi sulle pareti
+            const beamMat = new THREE.MeshStandardMaterial({ color: 0x1d1b24, roughness: 0.85, metalness: 0.35 });
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0x111116, roughness: 0.7, metalness: 0.25 });
+            for (let bz = -4; bz >= -36; bz -= 8) {
+                const beam = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.22, 0.28), beamMat);
+                beam.position.set(0, 3.88, bz);
+                scene.add(beam);
+            }
+
+            // Battiscopa lungo i muri perimetrali e dei corridoi
+            const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 37.8), trimMat);
+            trimL.position.set(-9.32, 0.11, -20.75);
+            const trimR = trimL.clone();
+            trimR.position.x = 9.32;
+            scene.add(trimL, trimR);
+
+            // Poster "CELEBRATE!" sulle pareti
+            const posterTex = createCelebratePosterTexture();
+            const posterMat = new THREE.MeshBasicMaterial({ map: posterTex });
+            const posterSpots = [
+                { x: -9.31, y: 1.95, z: -9.0, ry: Math.PI / 2 },
+                { x: 9.31, y: 1.95, z: -9.0, ry: -Math.PI / 2 },
+                { x: -9.31, y: 1.95, z: -28.0, ry: Math.PI / 2 },
+                { x: 9.31, y: 1.95, z: -28.0, ry: -Math.PI / 2 }
+            ];
+            posterSpots.forEach(function (ps) {
+                const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.62), posterMat);
+                poster.position.set(ps.x, ps.y, ps.z);
+                poster.rotation.y = ps.ry;
+                scene.add(poster);
+            });
+
+            // Cartelli "RULES FOR SAFETY" sulle pareti
+            const rulesTex = createRulesPosterTexture();
+            const rulesMat = new THREE.MeshBasicMaterial({ map: rulesTex });
+            const rulesSpots = [
+                { x: -9.31, y: 1.95, z: -13.5, ry: Math.PI / 2 },
+                { x: 9.31, y: 1.95, z: -13.5, ry: -Math.PI / 2 },
+                { x: -9.31, y: 1.95, z: -32.5, ry: Math.PI / 2 },
+                { x: 9.31, y: 1.95, z: -32.5, ry: -Math.PI / 2 }
+            ];
+            rulesSpots.forEach(function (rs) {
+                const rp = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.48), rulesMat);
+                rp.position.set(rs.x, rs.y, rs.z);
+                rp.rotation.y = rs.ry;
+                scene.add(rp);
+            });
+
+            // Riflettori sul Show Stage e porte laterali decorative nei corridoi
+            const spotHousingMat = new THREE.MeshStandardMaterial({ color: 0x27272a, metalness: 0.7, roughness: 0.35 });
+            [-1.5, 0, 1.5].forEach(function (sx) {
+                const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.28, 12), spotHousingMat);
+                lamp.position.set(sx, 3.65, -20.6);
+                lamp.rotation.x = 0.45;
+                scene.add(lamp);
+            });
+
+            const sideDoorMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.78 });
+            [-26.5, -33.5].forEach(function (dz) {
+                const dL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.5, 1.3), sideDoorMat);
+                dL.position.set(-9.3, 1.25, dz);
+                const dR = dL.clone();
+                dR.position.x = 9.3;
+                scene.add(dL, dR);
+            });
+
+            // Cartelli identificativi delle stanze FNAF 1
+            const roomSigns = [
+                { text: 'DINING AREA', x: 0, y: 3.15, z: -4.2, ry: 0 },
+                { text: 'SHOW STAGE', x: 0, y: 3.15, z: -22.8, ry: 0 },
+                { text: 'WEST HALL', x: -6.8, y: 3.1, z: -24.0, ry: Math.PI / 2 },
+                { text: 'EAST HALL', x: 6.8, y: 3.1, z: -24.0, ry: -Math.PI / 2 }
+            ];
+            roomSigns.forEach(function (rs) {
+                const sign = new THREE.Mesh(
+                    new THREE.PlaneGeometry(2.6, 0.65),
+                    new THREE.MeshBasicMaterial({ map: createRoomLabelTexture(rs.text) })
+                );
+                sign.position.set(rs.x, rs.y, rs.z);
+                sign.rotation.y = rs.ry;
+                scene.add(sign);
+            });
+
+            // Luci di emergenza rosse lampeggianti
+            const lightPositions = [
+                { x: 0, z: -0.5 },
+                { x: -5.5, z: -8.5 },
+                { x: 5.5, z: -8.5 },
+                { x: 0, z: -13.5 },
+                { x: -6.8, z: -24.0 },
+                { x: 6.8, z: -24.0 },
+                { x: 0, z: -34.5 }
+            ];
+            lightPositions.forEach(function (pos, idx) {
+                const pLight = new THREE.PointLight(0xff2222, 2.4, 13, 1.5);
+                pLight.position.set(pos.x, 3.4, pos.z);
+                scene.add(pLight);
+
+                const bulb = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.36, 0.14, 0.36),
+                    new THREE.MeshBasicMaterial({ color: 0xff2a2a })
+                );
+                bulb.position.set(pos.x, 3.9, pos.z);
+                scene.add(bulb);
+
+                emergencyLights.push({ light: pLight, bulb: bulb, phase: idx * 1.4 });
+            });
+        }
+
+        function buildDecorations() {
+            const bulbColors = [0xff2a2a, 0x22c55e, 0xfbbf24];
+            for (let z = -4; z >= -36; z -= 3.6) {
+                for (let x = -7.8; x <= 7.8; x += 3.9) {
+                    const color = bulbColors[Math.abs(Math.round(x + z)) % bulbColors.length];
+                    const ornament = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.09, 8, 8),
+                        new THREE.MeshBasicMaterial({ color: color })
+                    );
+                    ornament.position.set(x, 3.62 - Math.abs(x) * 0.03, z);
+                    scene.add(ornament);
+                }
+            }
+        }
+
+        function buildExitDoor() {
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.7 });
+            const doorMat = new THREE.MeshStandardMaterial({ color: 0x064e3b, emissive: 0x047857, emissiveIntensity: 0.5 });
+
+            const leftFrame = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.1, 0.2), frameMat);
+            leftFrame.position.set(-1.15, 1.55, -39.25);
+            scene.add(leftFrame);
+            const rightFrame = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.1, 0.2), frameMat);
+            rightFrame.position.set(1.15, 1.55, -39.25);
+            scene.add(rightFrame);
+            const topFrame = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.2, 0.2), frameMat);
+            topFrame.position.set(0, 3.05, -39.25);
+            scene.add(topFrame);
+
+            const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.9, 0.12), doorMat);
+            exitDoor.position.set(0, 1.45, -39.28);
+            scene.add(exitDoor);
+
+            const sign = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.2, 0.8),
+                new THREE.MeshBasicMaterial({ map: createExitSignTexture() })
+            );
+            sign.position.set(0, 3.45, -39.1);
+            scene.add(sign);
+
+            const exitLight = new THREE.PointLight(0x22c55e, 3.5, 18, 1.2);
+            exitLight.position.set(0, 2.5, -37.6);
+            scene.add(exitLight);
+        }
+
+        // ============================================================
+        // ANIMATRONICI STILE POSTER "CELEBRATE!" (Freddy, Bonnie, Chica)
+        // ============================================================
+        function createAnimatronic(name, hexBase, hexWear, bellyColor, eyeColor, type) {
+            const group = new THREE.Group();
+
+            const furTex = createFurTexture(hexBase, hexWear);
+            const suitMat = new THREE.MeshStandardMaterial({
+                map: furTex,
+                bumpMap: furTex,
+                bumpScale: 0.04,
+                roughness: 0.86,
+                metalness: 0.1
+            });
+            const bellyMat = new THREE.MeshStandardMaterial({
+                color: bellyColor,
+                bumpMap: furTex,
+                bumpScale: 0.025,
+                roughness: 0.88,
+                metalness: 0.08
+            });
+            const endoMat = new THREE.MeshStandardMaterial({
+                map: createMetalTexture(),
+                color: 0x353942,
+                roughness: 0.35,
+                metalness: 0.88
+            });
+            const teethMat = new THREE.MeshStandardMaterial({ color: 0xe6e0c8, roughness: 0.38, metalness: 0.06 });
+            const socketMat = new THREE.MeshBasicMaterial({ color: 0x050507 });
+            const browMat = new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.7 });
+
+            // Gambe articolate
+            function buildLeg(side) {
+                const leg = new THREE.Group();
+                leg.position.set(side * 0.25, 0.92, 0);
+                const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.145, 0.42, 12), suitMat);
+                thigh.position.y = -0.22;
+                const knee = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 10), endoMat);
+                knee.position.y = -0.45;
+                const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.38, 12), suitMat);
+                shin.position.y = -0.66;
+                const foot = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.28, 0.15, 0.44),
+                    type === 'chick' ? new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.5 }) : suitMat
+                );
+                foot.position.set(0, -0.85, 0.09);
+                leg.add(thigh, knee, shin, foot);
+                return leg;
+            }
+            const legL = buildLeg(-1);
+            const legR = buildLeg(1);
+            group.add(legL, legR);
+
+            // Bacino e torso
+            const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.22, 12), suitMat);
+            pelvis.position.set(0, 0.96, 0);
+            group.add(pelvis);
+
+            const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 10), endoMat);
+            spine.position.set(0, 1.1, 0);
+            group.add(spine);
+
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.37, 0.78, 14), suitMat);
+            torso.scale.set(1.08, 1, 0.8);
+            torso.position.set(0, 1.5, 0);
+            group.add(torso);
+
+            // Pancia o bavaglino "LET'S EAT!!!"
+            if (type === 'chick') {
+                const bib = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.58, 0.58, 0.06),
+                    new THREE.MeshStandardMaterial({ map: createBibTexture(), roughness: 0.85 })
+                );
+                bib.position.set(0, 1.56, 0.31);
+                group.add(bib);
+            } else {
+                const belly = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 14), bellyMat);
+                belly.scale.set(0.96, 1.05, 0.36);
+                belly.position.set(0, 1.46, 0.24);
+                group.add(belly);
+            }
+
+            // Papillon (nero per Freddy, rosso per Bonnie)
+            if (type === 'bear' || type === 'bunny') {
+                const bowMat = new THREE.MeshStandardMaterial({
+                    color: type === 'bear' ? 0x111114 : 0xb91c1c,
+                    roughness: 0.6
+                });
+                const bowL = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 4), bowMat);
+                bowL.rotation.z = -Math.PI / 2;
+                bowL.position.set(-0.1, 1.82, 0.32);
+                const bowR = bowL.clone();
+                bowR.rotation.z = Math.PI / 2;
+                bowR.position.x = 0.1;
+                const knot = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), bowMat);
+                knot.position.set(0, 1.82, 0.34);
+                group.add(bowL, bowR, knot);
+            }
+
+            // Braccia articolate
+            function buildArm(side) {
+                const arm = new THREE.Group();
+                arm.position.set(side * 0.53, 1.78, 0);
+                const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), endoMat);
+                const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.11, 0.4, 10), suitMat);
+                upper.position.y = -0.22;
+                const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), endoMat);
+                elbow.position.y = -0.44;
+                const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.095, 0.36, 10), suitMat);
+                forearm.position.set(0, -0.62, 0.1);
+                forearm.rotation.x = -0.5;
+                const hand = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.16), endoMat);
+                hand.position.set(0, -0.78, 0.22);
+                arm.add(shoulder, upper, elbow, forearm, hand);
+                return arm;
+            }
+            const armL = buildArm(-1);
+            const armR = buildArm(1);
+            group.add(armL, armR);
+
+            // Microfono nella mano destra di Freddy
+            if (type === 'bear') {
+                const micGroup = new THREE.Group();
+                micGroup.position.set(0, -0.76, 0.3);
+                micGroup.rotation.x = 0.5;
+                const micHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.28, 10), endoMat);
+                const micHead = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.068, 12, 12),
+                    new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.9, roughness: 0.25 })
+                );
+                micHead.position.y = 0.16;
+                micGroup.add(micHandle, micHead);
+                armR.add(micGroup);
+            }
+
+            // Collo endoscheletro
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.12, 0.22, 10), endoMat);
+            neck.position.set(0, 1.94, 0);
+            group.add(neck);
+
+            // ============================================================
+            // TESTA "PUCCIOSA", TONDA E MORBIDA STILE FILM FNAF
+            // ============================================================
+            const headPivot = new THREE.Group();
+            headPivot.position.set(0, 2.04, 0);
+            group.add(headPivot);
+
+            const plushMat = new THREE.MeshStandardMaterial({
+                map: furTex,
+                bumpMap: furTex,
+                bumpScale: 0.018,
+                roughness: 0.92,
+                metalness: 0.03
+            });
+            const softBellyMat = new THREE.MeshStandardMaterial({
+                color: bellyColor,
+                bumpMap: furTex,
+                bumpScale: 0.012,
+                roughness: 0.94,
+                metalness: 0.02
+            });
+
+            const irisColorHex = type === 'bear' ? '#60a5fa' : (type === 'bunny' ? '#f472b6' : '#c084fc');
+            const irisMat = new THREE.MeshBasicMaterial({ map: createIrisTexture(irisColorHex, '#fafaf6') });
+            const scleraMat = new THREE.MeshStandardMaterial({ color: 0xfafaf6, roughness: 0.08, metalness: 0.05 });
+
+            // Cranio: morbido per Freddy & Bonnie, più squadrato per Chica
+            let cranium;
+            if (type === 'chick') {
+                cranium = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.72, 0.74), plushMat);
+                cranium.position.set(0, 0.26, -0.01);
+            } else {
+                cranium = new THREE.Mesh(new THREE.SphereGeometry(0.41, 36, 32), plushMat);
+                if (type === 'bear') {
+                    cranium.scale.set(1.1, 0.98, 1.02); // Freddy: orsacchiotto tondo
+                } else {
+                    cranium.scale.set(1.04, 1.06, 1.0); // Bonnie: coniglietto paffuto
+                }
+                cranium.position.set(0, 0.25, -0.02);
+            }
+            headPivot.add(cranium);
+
+            // Guance: paffute e tonde per Freddy & Bonnie, più squadrate per Chica
+            [-1, 1].forEach(function (side) {
+                const cheek = type === 'chick'
+                    ? new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.26), plushMat)
+                    : new THREE.Mesh(new THREE.SphereGeometry(0.225, 28, 24), plushMat);
+                if (type !== 'chick') {
+                    cheek.scale.set(1.14, 0.92, 0.9);
+                }
+                cheek.position.set(side * (type === 'chick' ? 0.26 : 0.275), 0.145, 0.21);
+                headPivot.add(cheek);
+            });
+
+            // Occhioni GRANDI, rotondi e lucidi con palpebre morbide
+            [-0.148, 0.148].forEach(function (ex) {
+                const socket = new THREE.Mesh(new THREE.SphereGeometry(0.132, 24, 20), socketMat);
+                socket.scale.set(1.0, 1.0, 0.55);
+                socket.position.set(ex, 0.295, 0.305);
+                headPivot.add(socket);
+
+                const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.118, 28, 24), scleraMat);
+                eyeball.position.set(ex, 0.295, 0.315);
+                headPivot.add(eyeball);
+
+                const iris = new THREE.Mesh(new THREE.CircleGeometry(0.098, 28), irisMat);
+                iris.position.set(ex, 0.295, 0.432);
+                headPivot.add(iris);
+
+                // Palpebra superiore morbida a cupola (mezza sfera liscia)
+                const lidTop = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.128, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.42),
+                    plushMat
+                );
+                lidTop.position.set(ex, 0.3, 0.316);
+                lidTop.rotation.x = type === 'chick' ? -0.35 : -0.18;
+                headPivot.add(lidTop);
+
+                // Ciglia curve morbide per Chica
+                if (type === 'chick') {
+                    for (let l = -1; l <= 1; l++) {
+                        const lash = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.014, 0.08, 10), browMat);
+                        lash.position.set(ex + l * 0.056, 0.415, 0.415);
+                        lash.rotation.z = l * 0.38;
+                        lash.rotation.x = -0.32;
+                        headPivot.add(lash);
+                    }
+                }
+            });
+
+            // Sopracciglia morbide e arrotondate (assenti su Bonnie come nel film!)
+            if (type !== 'bunny') {
+                [-1, 1].forEach(function (side) {
+                    const brow = type === 'chick'
+                        ? new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.055, 0.08), browMat)
+                        : new THREE.Mesh(new THREE.SphereGeometry(0.095, 18, 14), browMat);
+                    if (type !== 'chick') {
+                        brow.scale.set(1.25, 0.34, 0.42);
+                    }
+                    brow.position.set(side * 0.155, 0.465, 0.38);
+                    brow.rotation.z = side * (type === 'bear' ? 0.12 : 0.22);
+                    headPivot.add(brow);
+                });
+            }
+
+            // Cavità orale arrotondata (si vede solo quando spalanca la mascella nel jumpscare)
+            const mouthCavity = new THREE.Mesh(new THREE.SphereGeometry(0.18, 20, 16), socketMat);
+            mouthCavity.scale.set(1.15, 0.72, 0.85);
+            mouthCavity.position.set(0, 0.08, 0.22);
+            headPivot.add(mouthCavity);
+
+            // Mascella inferiore articolata
+            const jawPivot = new THREE.Group();
+            jawPivot.position.set(0, 0.06, 0.07);
+            headPivot.add(jawPivot);
+
+            if (type === 'chick') {
+                // Becco arancione squadrato per Chica
+                const beakMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.38, metalness: 0.05 });
+                const beakTop = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.34), beakMat);
+                beakTop.position.set(0, 0.15, 0.39);
+                headPivot.add(beakTop);
+
+                const beakBot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.3), beakMat);
+                beakBot.position.set(0, -0.02, 0.33);
+                jawPivot.add(beakBot);
+
+                // Piccoli denti interni nascosti finché non spalanca nel jumpscare
+                for (let ct = -2; ct <= 2; ct++) {
+                    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.05, 0.035), teethMat);
+                    tooth.position.set(ct * 0.052, 0.04, 0.33);
+                    jawPivot.add(tooth);
+                }
+            } else {
+                // Musetto soffice, paffuto e bombato (Freddy & Bonnie)
+                const muzzleCenter = new THREE.Mesh(new THREE.SphereGeometry(0.195, 28, 22), softBellyMat);
+                muzzleCenter.scale.set(1.25, 0.68, 0.88);
+                muzzleCenter.position.set(0, 0.13, 0.335);
+                headPivot.add(muzzleCenter);
+
+                [-0.125, 0.125].forEach(function (mx) {
+                    const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.142, 24, 20), softBellyMat);
+                    lobe.scale.set(1.12, 0.86, 0.96);
+                    lobe.position.set(mx, 0.125, 0.375);
+                    headPivot.add(lobe);
+                });
+
+                // Nasino nero a bottone lucido
+                const nose = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.072, 20, 18),
+                    new THREE.MeshStandardMaterial({ color: 0x0b0b0f, roughness: 0.14, metalness: 0.45 })
+                );
+                nose.scale.set(1.28, 0.88, 0.95);
+                nose.position.set(0, 0.21, 0.495);
+                headPivot.add(nose);
+
+                // Lentiggini tenere per Freddy
+                if (type === 'bear') {
+                    const freckleGeo = new THREE.SphereGeometry(0.015, 10, 10);
+                    const fCoords = [
+                        [-0.165, 0.15], [-0.13, 0.105], [-0.185, 0.095],
+                        [0.165, 0.15], [0.13, 0.105], [0.185, 0.095]
+                    ];
+                    fCoords.forEach(function (pair) {
+                        const fr = new THREE.Mesh(freckleGeo, browMat);
+                        fr.position.set(pair[0], pair[1], 0.49);
+                        headPivot.add(fr);
+                    });
+                }
+
+                // Mascella inferiore tonda e soffice con denti arrotondati
+                const lowerJaw = new THREE.Mesh(new THREE.SphereGeometry(0.185, 24, 20), plushMat);
+                lowerJaw.scale.set(1.22, 0.56, 1.02);
+                lowerJaw.position.set(0, -0.045, 0.26);
+                jawPivot.add(lowerJaw);
+
+                for (let t = -2; t <= 2; t++) {
+                    const toothU = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), teethMat);
+                    toothU.scale.set(1.1, 1.15, 0.7);
+                    toothU.position.set(t * 0.06, 0.042, 0.415);
+                    headPivot.add(toothU);
+
+                    const toothL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), teethMat);
+                    toothL.scale.set(1.1, 1.15, 0.7);
+                    toothL.position.set(t * 0.06, 0.028, 0.375);
+                    jawPivot.add(toothL);
+                }
+            }
+
+            // Accessori testa morbidi e arrotondati
+            if (type === 'bear') {
+                // Orecchie tonde da orsacchiotto
+                [-0.36, 0.36].forEach(function (ex) {
+                    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.145, 24, 20), plushMat);
+                    ear.scale.set(1.0, 1.0, 0.62);
+                    ear.position.set(ex, 0.56, -0.02);
+                    const earInner = new THREE.Mesh(new THREE.SphereGeometry(0.088, 18, 16), softBellyMat);
+                    earInner.scale.set(1.0, 1.0, 0.5);
+                    earInner.position.set(ex, 0.56, 0.05);
+                    headPivot.add(ear, earInner);
+                });
+                const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.032, 24), endoMat);
+                brim.position.set(0, 0.61, 0);
+                const topHat = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.145, 0.28, 24), endoMat);
+                topHat.position.set(0, 0.75, 0);
+                const ribbon = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.152, 0.152, 0.05, 24),
+                    new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 })
+                );
+                ribbon.position.set(0, 0.64, 0);
+                headPivot.add(brim, topHat, ribbon);
+            } else if (type === 'bunny') {
+                // Orecchie lunghe, morbide e arrotondate da coniglietto
+                const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xa78bfa, roughness: 0.9 });
+                [-1, 1].forEach(function (side) {
+                    const earBase = new THREE.Mesh(new THREE.SphereGeometry(0.095, 20, 16), plushMat);
+                    earBase.scale.set(0.86, 2.25, 0.52);
+                    earBase.position.set(side * 0.2, 0.74, -0.02);
+                    earBase.rotation.z = side * -0.14;
+                    const innerBase = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 12), innerEarMat);
+                    innerBase.scale.set(0.75, 1.9, 0.35);
+                    innerBase.position.set(0, 0, 0.045);
+                    earBase.add(innerBase);
+
+                    const earTop = new THREE.Mesh(new THREE.SphereGeometry(0.088, 20, 16), plushMat);
+                    earTop.scale.set(0.82, 1.95, 0.5);
+                    earTop.position.set(side * 0.25, 1.04, 0.09);
+                    earTop.rotation.x = 0.5;
+                    earTop.rotation.z = side * -0.18;
+                    headPivot.add(earBase, earTop);
+                });
+            } else if (type === 'chick') {
+                // Ciuffetto squadrato sulla testa di Chica
+                for (let f = -1; f <= 1; f++) {
+                    const tuft = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, 0.11), plushMat);
+                    tuft.position.set(f * 0.1, 0.71, 0);
+                    tuft.rotation.z = -f * 0.28;
+                    headPivot.add(tuft);
+                }
+            }
+
+            // Luce sugli occhi + luce frontale dedicata al jumpscare
+            const glow = new THREE.PointLight(eyeColor, 1.1, 4.4);
+            glow.position.set(0, 0.29, 0.6);
+            headPivot.add(glow);
+
+            const faceLight = new THREE.PointLight(0xfff5e4, 0.0, 4.2);
+            faceLight.position.set(0, 0.24, 1.05);
+            headPivot.add(faceLight);
+
+            scene.add(group);
+            return {
+                name: name,
+                mesh: group,
+                headPivot: headPivot,
+                jawPivot: jawPivot,
+                faceLight: faceLight,
+                armL: armL,
+                armR: armR,
+                legL: legL,
+                legR: legR,
+                baseSpeed: 1.55,
+                bobPhase: Math.random() * 6
+            };
+        }
+
+        function buildAnimatronics() {
+            const freddy = createAnimatronic('Freddy', '#80471f', '#4e270f', '#b57b4a', 0x7dd3fc, 'bear');
+            freddy.baseSpeed = 1.65;
+            const bonnie = createAnimatronic('Bonnie', '#523b87', '#302057', '#8673bd', 0xf472b6, 'bunny');
+            bonnie.baseSpeed = 1.8;
+            const chica = createAnimatronic('Chica', '#c4b828', '#8c8212', '#e0d662', 0xc084fc, 'chick');
+            chica.baseSpeed = 1.52;
+
+            animatronics.push(freddy, bonnie, chica);
+        }
+
+        function resetPositions() {
+            camera.position.set(0, PLAYER_EYE_HEIGHT, 1.5);
+            yaw = 0;
+            pitch = 0;
+            camera.rotation.set(0, 0, 0);
+
+            closetDoorAngle = 0;
+            if (closetDoorPivot) closetDoorPivot.rotation.y = 0;
+
+            if (animatronics.length < 3) {
+                buildAnimatronics();
+            }
+
+            if (animatronics[0]) animatronics[0].mesh.position.set(0, 0, -21.5);   // Freddy sul Show Stage
+            if (animatronics[1]) animatronics[1].mesh.position.set(-6.8, 0, -22.0); // Bonnie nella West Hall
+            if (animatronics[2]) animatronics[2].mesh.position.set(6.8, 0, -22.0);  // Chica nella East Hall
+
+            animatronics.forEach(function (b) {
+                if (!b) return;
+                b.jawPivot.rotation.x = 0.08;
+                b.headPivot.rotation.set(0, 0, 0);
+                b.mesh.rotation.z = 0;
+                b.faceLight.intensity = 0.0;
+            });
+
+            jumpscareBot = null;
+            jumpscareTimer = 0;
+            staticCanvas.style.opacity = '0';
+            dangerOverlay.style.background = 'rgba(180, 0, 0, 0)';
+        }
+
+        // ============================================================
+        // COLLISIONI E MOVIMENTO
+        // ============================================================
+        function isColliding(nx, nz) {
+            for (let i = 0; i < colliders.length; i++) {
+                const c = colliders[i];
+                if (
+                    nx + PLAYER_RADIUS > c.minX &&
+                    nx - PLAYER_RADIUS < c.maxX &&
+                    nz + PLAYER_RADIUS > c.minZ &&
+                    nz - PLAYER_RADIUS < c.maxZ
+                ) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function updatePlayer(dt) {
+            const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+            const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+            const move = new THREE.Vector3();
+
+            if (keys.forward) move.add(forward);
+            if (keys.backward) move.sub(forward);
+            if (keys.right) move.add(right);
+            if (keys.left) move.sub(right);
+
+            if (move.lengthSq() > 0) {
+                move.normalize().multiplyScalar(PLAYER_SPEED * dt);
+                const nx = camera.position.x + move.x;
+                const nz = camera.position.z + move.z;
+                if (!isColliding(nx, camera.position.z)) camera.position.x = nx;
+                if (!isColliding(camera.position.x, nz)) camera.position.z = nz;
+            }
+
+            const dx = camera.position.x - EXIT_ZONE.x;
+            const dz = camera.position.z - EXIT_ZONE.z;
+            if (Math.hypot(dx, dz) < EXIT_ZONE.radius) {
+                triggerWin();
+            }
+        }
+
+        function updateAnimatronics(dt, elapsed) {
+            let minDist = Infinity;
+
+            animatronics.forEach(function (bot) {
+                const pos = bot.mesh.position;
+                const dx = camera.position.x - pos.x;
+                const dz = camera.position.z - pos.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist < minDist) minDist = dist;
+
+                if (dist > 0.2) {
+                    const step = bot.baseSpeed * dt;
+                    pos.x += (dx / dist) * step;
+                    pos.z += (dz / dist) * step;
+                    bot.mesh.lookAt(camera.position.x, 0, camera.position.z);
+                }
+
+                // Camminata pesante oscillante
+                const t = elapsed * 5.2 + bot.bobPhase;
+                bot.legL.rotation.x = Math.sin(t) * 0.36;
+                bot.legR.rotation.x = -Math.sin(t) * 0.36;
+                bot.armL.rotation.x = -Math.sin(t) * 0.28 - 0.35;
+                bot.armR.rotation.x = Math.sin(t) * 0.28 - 0.35;
+                bot.jawPivot.rotation.x = 0.08 + Math.abs(Math.sin(t * 0.7)) * 0.2;
+                bot.mesh.rotation.z = Math.sin(t * 0.5) * 0.05;
+
+                if (dist < 1.2) {
+                    triggerJumpscare(bot);
+                }
+            });
+
+            const danger = Math.max(0, 1 - (minDist - 1.2) / 6.5);
+            dangerOverlay.style.background = 'rgba(180, 0, 0, ' + (danger * 0.45).toFixed(2) + ')';
+        }
+
+        // ============================================================
+        // GESTIONE STATI
+        // ============================================================
+        function startGame() {
+            const enteredCode = (accessCodeInput.value || '').trim().toUpperCase();
+            if (enteredCode !== REQUIRED_CODE) {
+                codeError.textContent = 'Codice errato! Inserisci il codice corretto per iniziare.';
+                accessCodeInput.focus();
+                return;
+            }
+            codeError.textContent = '';
+
+            unlockAudio();
+            resetPositions();
+            gameState = 'playing';
+            screenStart.classList.add('hidden');
+            screenWin.classList.add('hidden');
+            screenLose.classList.add('hidden');
+            crosshair.classList.remove('hidden');
+            hudTop.classList.remove('hidden');
+            touchControls.classList.remove('hidden');
+            btnPointerLock.classList.remove('hidden');
+        }
+
+        function triggerWin() {
+            gameState = 'won';
+            exitPointerLockSafe();
+            screenWin.classList.remove('hidden');
+            crosshair.classList.add('hidden');
+            hudTop.classList.add('hidden');
+            touchControls.classList.add('hidden');
+            btnPointerLock.classList.add('hidden');
+            staticCanvas.style.opacity = '0';
+            dangerOverlay.style.background = 'rgba(0, 0, 0, 0)';
+        }
+
+        function triggerJumpscare(bot) {
+            if (gameState !== 'playing') return;
+            gameState = 'jumpscare';
+            jumpscareBot = bot;
+            jumpscareTimer = 0;
+            exitPointerLockSafe();
+            crosshair.classList.add('hidden');
+            hudTop.classList.add('hidden');
+            touchControls.classList.add('hidden');
+            btnPointerLock.classList.add('hidden');
+
+            const forward = new THREE.Vector3();
+            camera.getWorldDirection(forward);
+            forward.y = 0;
+            forward.normalize();
+
+            jumpscareBasePos.copy(camera.position).add(forward.multiplyScalar(1.22));
+            jumpscareBasePos.y = -0.56;
+            bot.mesh.position.copy(jumpscareBasePos);
+            bot.mesh.lookAt(camera.position.x, -0.56, camera.position.z);
+            bot.faceLight.intensity = 2.8;
+
+            playJumpscareSound();
+        }
+
+        function updateJumpscare(dt) {
+            if (!jumpscareBot) return;
+            jumpscareTimer += dt;
+            const progress = Math.min(jumpscareTimer / JUMPSCARE_DURATION, 1);
+
+            const dirToCam = new THREE.Vector3().subVectors(camera.position, jumpscareBasePos);
+            dirToCam.y = 0;
+            dirToCam.normalize();
+            const lunge = Math.min(progress * 1.4, 0.72);
+            jumpscareBot.mesh.position.copy(jumpscareBasePos).addScaledVector(dirToCam, lunge);
+
+            jumpscareBot.jawPivot.rotation.x = 0.6 + Math.sin(jumpscareTimer * 58) * 0.22;
+            jumpscareBot.headPivot.rotation.z = (Math.random() - 0.5) * 0.4;
+            jumpscareBot.headPivot.rotation.y = (Math.random() - 0.5) * 0.28;
+            jumpscareBot.armL.rotation.x = -1.35 + Math.sin(jumpscareTimer * 44) * 0.25;
+            jumpscareBot.armR.rotation.x = -1.35 - Math.sin(jumpscareTimer * 44) * 0.25;
+
+            camera.lookAt(
+                jumpscareBot.mesh.position.x + (Math.random() - 0.5) * 0.16,
+                2.08 + jumpscareBot.mesh.position.y + (Math.random() - 0.5) * 0.14,
+                jumpscareBot.mesh.position.z
+            );
+
+            drawVHSStatic();
+            staticCanvas.style.opacity = (0.35 + Math.random() * 0.5).toFixed(2);
+            dangerOverlay.style.background =
+                Math.random() > 0.52 ? 'rgba(220, 0, 0, 0.52)' : 'rgba(255, 255, 255, 0.18)';
+
+            if (jumpscareTimer >= JUMPSCARE_DURATION) {
+                gameState = 'lost';
+                staticCanvas.style.opacity = '0';
+                dangerOverlay.style.background = 'rgba(0, 0, 0, 0.45)';
+                loseSubtitle.textContent = jumpscareBot.name + ' ti ha catturato! Riprova e sii più veloce.';
+                screenLose.classList.remove('hidden');
+            }
+        }
+
+        function exitPointerLockSafe() {
+            if (document.pointerLockElement && document.exitPointerLock) {
+                try { document.exitPointerLock(); } catch (e) {}
+            }
+        }
+
+        // ============================================================
+        // LOOP DI ANIMAZIONE
+        // ============================================================
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.elapsedTime;
+
+            emergencyLights.forEach(function (em) {
+                const pulse = 1.4 + Math.sin(elapsed * 3.8 + em.phase) * 0.9;
+                em.light.intensity = Math.max(0.3, pulse);
+            });
+
+            if (gameState === 'playing') {
+                if (closetDoorPivot && closetDoorAngle < Math.PI * 0.58) {
+                    closetDoorAngle += dt * 1.45;
+                    closetDoorPivot.rotation.y = -closetDoorAngle;
+                }
+                updatePlayer(dt);
+                updateAnimatronics(dt, elapsed);
+            } else if (gameState === 'jumpscare') {
+                updateJumpscare(dt);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // ============================================================
+        // CONTROLLI (Tastiera, Mouse Drag, Pointer Lock, Touch, Fullscreen)
+        // ============================================================
+        function applyLook(dx, dy, sensitivity) {
+            yaw -= dx * sensitivity;
+            pitch -= dy * sensitivity;
+            pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+            camera.rotation.set(pitch, yaw, 0);
+        }
+
+        function bindEvents() {
+            window.addEventListener('resize', function () {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            window.addEventListener('keydown', function (e) {
+                if (gameState !== 'playing') return;
+                if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.forward = true;
+                if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.backward = true;
+                if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
+                if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
+            });
+            window.addEventListener('keyup', function (e) {
+                if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.forward = false;
+                if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.backward = false;
+                if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
+                if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
+            });
+
+            const canvas = renderer.domElement;
+
+            canvas.addEventListener('mousedown', function (e) {
+                if (gameState !== 'playing') return;
+                isDragging = true;
+                prevPointerX = e.clientX;
+                prevPointerY = e.clientY;
+            });
+            window.addEventListener('mouseup', function () { isDragging = false; });
+            window.addEventListener('mousemove', function (e) {
+                if (gameState !== 'playing') return;
+                if (document.pointerLockElement === canvas) {
+                    applyLook(e.movementX || 0, e.movementY || 0, 0.0024);
+                } else if (isDragging) {
+                    applyLook(e.clientX - prevPointerX, e.clientY - prevPointerY, 0.0042);
+                    prevPointerX = e.clientX;
+                    prevPointerY = e.clientY;
+                }
+            });
+
+            canvas.addEventListener('touchstart', function (e) {
+                if (gameState !== 'playing' || e.touches.length !== 1) return;
+                isDragging = true;
+                prevPointerX = e.touches[0].clientX;
+                prevPointerY = e.touches[0].clientY;
+            }, { passive: true });
+            canvas.addEventListener('touchmove', function (e) {
+                if (gameState !== 'playing' || !isDragging || e.touches.length !== 1) return;
+                const tx = e.touches[0].clientX;
+                const ty = e.touches[0].clientY;
+                applyLook(tx - prevPointerX, ty - prevPointerY, 0.0052);
+                prevPointerX = tx;
+                prevPointerY = ty;
+            }, { passive: true });
+            canvas.addEventListener('touchend', function () { isDragging = false; });
+
+            function bindMoveBtn(id, keyName) {
+                const btn = document.getElementById(id);
+                function start(e) { e.preventDefault(); keys[keyName] = true; btn.classList.add('active'); }
+                function stop(e) { e.preventDefault(); keys[keyName] = false; btn.classList.remove('active'); }
+                btn.addEventListener('mousedown', start);
+                btn.addEventListener('mouseup', stop);
+                btn.addEventListener('mouseleave', stop);
+                btn.addEventListener('touchstart', start, { passive: false });
+                btn.addEventListener('touchend', stop, { passive: false });
+                btn.addEventListener('touchcancel', stop, { passive: false });
+            }
+            bindMoveBtn('btn-up', 'forward');
+            bindMoveBtn('btn-down', 'backward');
+            bindMoveBtn('btn-left', 'left');
+            bindMoveBtn('btn-right', 'right');
+
+            document.getElementById('btn-start').addEventListener('click', startGame);
+            accessCodeInput.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') startGame();
+            });
+            document.getElementById('btn-replay-win').addEventListener('click', function () {
+                resetPositions();
+                gameState = 'playing';
+                screenWin.classList.add('hidden');
+                crosshair.classList.remove('hidden');
+                hudTop.classList.remove('hidden');
+                touchControls.classList.remove('hidden');
+                btnPointerLock.classList.remove('hidden');
+            });
+            document.getElementById('btn-replay-lose').addEventListener('click', function () {
+                resetPositions();
+                gameState = 'playing';
+                screenLose.classList.add('hidden');
+                crosshair.classList.remove('hidden');
+                hudTop.classList.remove('hidden');
+                touchControls.classList.remove('hidden');
+                btnPointerLock.classList.remove('hidden');
+            });
+
+            btnPointerLock.addEventListener('click', function () {
+                unlockAudio();
+                if (canvas.requestPointerLock) {
+                    try { canvas.requestPointerLock(); } catch (e) {}
+                }
+            });
+
+            document.getElementById('btn-fullscreen').addEventListener('click', function () {
+                if (!document.fullscreenElement) {
+                    if (document.documentElement.requestFullscreen) {
+                        document.documentElement.requestFullscreen().catch(function () {});
+                    }
+                } else {
+                    if (document.exitFullscreen) {
+                        document.exitFullscreen().catch(function () {});
+                    }
+                }
+            });
+        }
+
+        window.onload = function () {
+            initScene();
+            buildDecorations();
+            buildExitDoor();
+            buildAnimatronics();
+            resetPositions();
+            bindEvents();
+            animate();
+        };
+    </script>
+</body>
+</html>
